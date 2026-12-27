@@ -16,6 +16,13 @@ functional UI tests. It does not suit performance, animation, video or 3D tests,
 - A Colab account with compute units, from a Google AI subscription or a paid Colab plan. Colab
   [does not allow SSH](https://research.google.com/colaboratory/faq.html) without a positive balance
 
+The script uses Google's [Colab CLI](https://github.com/googlecolab/google-colab-cli), which officially supports Linux
+and macOS. The version installed here also worked on Windows.
+
+**What has been tested:** full runs on real Colab VMs from Windows 11. On macOS and Linux, the
+[automated tests](tests/test_tunnel.py) cover the script and its SSH tunnel against a stand-in for Colab; a run on a real
+Colab VM from those systems has not been done yet.
+
 ### You may already have the compute units
 
 If you pay for a Google AI plan, Colab compute units are
@@ -33,13 +40,6 @@ For AI Pro, [Google says](https://support.google.com/googleone/answer/14534406) 
 over in the countries it lists, go to the family plan manager only, and are not part of trial memberships. Check your
 balance with `status` before relying on them. Without a Google AI plan, you need a
 [paid Colab plan](https://colab.research.google.com/signup).
-
-The script uses Google's [Colab CLI](https://github.com/googlecolab/google-colab-cli), which officially supports Linux
-and macOS. The version installed here also worked on Windows.
-
-**What has been tested:** full runs on real Colab VMs from Windows 11. On macOS and Linux, the
-[automated tests](tests/test_tunnel.py) cover the script and its SSH tunnel against a stand-in for Colab; a run on a real
-Colab VM from those systems has not been done yet.
 
 ## Install in Claude Code
 
