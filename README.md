@@ -13,8 +13,26 @@ functional UI tests. It does not suit performance, animation, video or 3D tests,
 
 - [uv](https://docs.astral.sh/uv/), an OpenSSH client, and `adb` on `PATH`
 - Android Gradle Plugin 8.7+ if you test through Gradle
-- A paid Colab account with compute units. Colab
+- A Colab account with compute units, from a Google AI subscription or a paid Colab plan. Colab
   [does not allow SSH](https://research.google.com/colaboratory/faq.html) without a positive balance
+
+### You may already have the compute units
+
+If you pay for a Google AI plan, Colab compute units are
+[included with the plan](https://one.google.com/about/google-ai-plans/) at no extra cost:
+
+| Plan | Compute units per month | Used with this skill |
+|---|---|---|
+| Google AI Plus | 50 | Untested |
+| Google AI Pro | 200 | Yes |
+| Google AI Ultra | 1,000 or 2,000, depending on the tier | Untested |
+
+The VM used 0.26 units per hour when measured, so 200 units is roughly 770 hours if you use Colab for nothing else.
+
+For AI Pro, [Google says](https://support.google.com/googleone/answer/14534406) the units are only for people aged 18 or
+over in the countries it lists, go to the family plan manager only, and are not part of trial memberships. Check your
+balance with `status` before relying on them. Without a Google AI plan, you need a
+[paid Colab plan](https://colab.research.google.com/signup).
 
 The script uses Google's [Colab CLI](https://github.com/googlecolab/google-colab-cli), which officially supports Linux
 and macOS. The version installed here also worked on Windows.
