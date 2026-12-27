@@ -37,15 +37,15 @@ wheels = [
 
 [[package]]
 name = "asyncssh"
-version = "2.21.0"
+version = "2.25.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e8/d6/823ed5a227f7da70b33681e49eec4a36fae31b9296b27a8d6aead2bd3f77/asyncssh-2.21.0.tar.gz", hash = "sha256:450fe13bb8d86a8f4e7d7b5fafce7791181ca3e7c92e15bbc45dfb25866e48b3", size = 539740, upload-time = "2025-05-03T13:42:05.945Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/35/55/ba64918fc974ebd7c835d5e8ad9ddb34dd829e7269ef1ec0fdee36949700/asyncssh-2.25.0.tar.gz", hash = "sha256:361d3021960ad426a9fca3d2f07d3afbced6f4aa7d29f3c8148ac829a4fdb789", size = 672318, upload-time = "2026-12-19T00:19:28.629Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/56/db25216aa7f385ec71fdc489af80812171515cddbe68c0e515e98a291390/asyncssh-2.21.0-py3-none-any.whl", hash = "sha256:cf7f3dfa52b2cb4ad31f0d77ff0d0a8fdd850203da84a0e72e62c36fdd4daf4b", size = 374919, upload-time = "2025-05-03T13:42:04.539Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/cd/f1b802b2ad284986ef9a296528f8f9389bc7db00619dd2fa97b3f128e91f/asyncssh-2.25.0-py3-none-any.whl", hash = "sha256:2626c70f7af6f1fece861d5cd00126cf438746f3df5260faf60c4a2dbc2b3cb4", size = 422478, upload-time = "2026-12-19T00:19:27.356Z" },
 ]
 
 [[package]]
@@ -308,7 +308,7 @@ test = [
 requires-dist = [{ name = "google-colab-cli", specifier = "==0.8.1" }]
 
 [package.metadata.requires-dev]
-test = [{ name = "asyncssh", specifier = "==2.21.0" }]
+test = [{ name = "asyncssh", specifier = "==2.25.0" }]
 
 [[package]]
 name = "colorama"
