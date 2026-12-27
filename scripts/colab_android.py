@@ -60,22 +60,49 @@ def openssh(name):
     return found
 
 
-# What the Colab CLI and ssh need to run, find the saved login and get through a proxy. Nothing else is passed on, so
-# API keys and tokens in the user's environment never reach them.
-PASSED_ON = """
-    PATH HOME USER LOGNAME LANG LC_ALL TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS DISPLAY
-    SYSTEMROOT SYSTEMDRIVE WINDIR COMSPEC PATHEXT PROGRAMDATA USERPROFILE USERNAME USERDOMAIN APPDATA LOCALAPPDATA TEMP TMP
-    HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy SSL_CERT_FILE COLAB_ANDROID_STATE COLAB_ANDROID_FAKE_CLI
-""".split()
-
-
 def child_env():
-    env = {"PYTHONUTF8": "1"}
-    for name in PASSED_ON:
-        value = os.environ.get(name)
-        if value is not None:
-            env[name] = value
-    return env
+    """What the Colab CLI and ssh need to run, find the saved login and get through a proxy.
+
+    Nothing else is passed on, so API keys and tokens in the user's environment never reach them.
+    """
+    env = {
+        "PYTHONUTF8": "1",
+        "PATH": os.environ.get("PATH"),
+        "HOME": os.environ.get("HOME"),
+        "USER": os.environ.get("USER"),
+        "LOGNAME": os.environ.get("LOGNAME"),
+        "LANG": os.environ.get("LANG"),
+        "LC_ALL": os.environ.get("LC_ALL"),
+        "TMPDIR": os.environ.get("TMPDIR"),
+        "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME"),
+        "XDG_DATA_HOME": os.environ.get("XDG_DATA_HOME"),
+        "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR"),
+        "DBUS_SESSION_BUS_ADDRESS": os.environ.get("DBUS_SESSION_BUS_ADDRESS"),
+        "DISPLAY": os.environ.get("DISPLAY"),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT"),
+        "SYSTEMDRIVE": os.environ.get("SYSTEMDRIVE"),
+        "WINDIR": os.environ.get("WINDIR"),
+        "COMSPEC": os.environ.get("COMSPEC"),
+        "PATHEXT": os.environ.get("PATHEXT"),
+        "PROGRAMDATA": os.environ.get("PROGRAMDATA"),
+        "USERPROFILE": os.environ.get("USERPROFILE"),
+        "USERNAME": os.environ.get("USERNAME"),
+        "USERDOMAIN": os.environ.get("USERDOMAIN"),
+        "APPDATA": os.environ.get("APPDATA"),
+        "LOCALAPPDATA": os.environ.get("LOCALAPPDATA"),
+        "TEMP": os.environ.get("TEMP"),
+        "TMP": os.environ.get("TMP"),
+        "HTTP_PROXY": os.environ.get("HTTP_PROXY"),
+        "HTTPS_PROXY": os.environ.get("HTTPS_PROXY"),
+        "NO_PROXY": os.environ.get("NO_PROXY"),
+        "http_proxy": os.environ.get("http_proxy"),
+        "https_proxy": os.environ.get("https_proxy"),
+        "no_proxy": os.environ.get("no_proxy"),
+        "SSL_CERT_FILE": os.environ.get("SSL_CERT_FILE"),
+        "COLAB_ANDROID_STATE": os.environ.get("COLAB_ANDROID_STATE"),
+        "COLAB_ANDROID_FAKE_CLI": os.environ.get("COLAB_ANDROID_FAKE_CLI"),
+    }
+    return {name: value for name, value in env.items() if value is not None}
 
 
 def kill_tree(proc):
