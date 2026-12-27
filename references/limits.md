@@ -16,7 +16,8 @@ ATD x86_64 image on Colab's 8 vCPU high-RAM CPU VM. Colab changes, so re-measure
 | Compute units | 0.26 per hour while the VM runs, 0 after `stop` |
 
 Not tested: a real app or large suite, other system images, apps with only ARM native libraries (the image is x86_64),
-Pay As You Go accounts, macOS and Linux.
+Pay As You Go accounts, `COLAB_ANDROID_AUTH=adc`, and a real Colab VM from macOS or Linux (there, only
+`tests/test_tunnel.py` has run, against a stand-in for Colab).
 
 ## Why each setting is there
 
@@ -29,7 +30,7 @@ Pay As You Go accounts, macOS and Linux.
 - **`ddmlib.getprop.timeout.sec=60`:** the Android Gradle Plugin allows `getprop` 2 s. It took 2.8-4.4 s here. On a
   timeout the plugin assumes API level 1 and refuses to install the app. Found in ddmlib 31.7.0 (plugin 8.7.0) and later,
   absent from 31.1.2 (plugin 8.1.2); versions between were not checked.
-- **Windows' own `ssh.exe`:** Git's build treats `NUL` as a real file, so it remembers old host keys and rejects new VMs.
+- **On Windows, its own `ssh.exe`:** Git's build treats `NUL` as a real file, so it remembers old host keys and rejects new VMs.
 - **A hard deadline on every Colab CLI call:** one call hung for 38 minutes. The CLI's `--timeout` only covers silence.
 
 ## No KVM

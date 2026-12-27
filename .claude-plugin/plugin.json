@@ -1,0 +1,10 @@
+{
+  "name": "colab-android-emulator",
+  "version": "1.1.0",
+  "description": "Run Android emulators on Google Colab and test against them from Windows, macOS or Linux with adb and Gradle.",
+  "author": { "name": "calvin-iyer", "url": "https://github.com/calvin-iyer" },
+  "homepage": "https://github.com/calvin-iyer/colab-android-emulator",
+  "repository": "https://github.com/calvin-iyer/colab-android-emulator",
+  "license": "MIT",
+  "keywords": ["android", "emulator", "colab", "testing", "espresso", "gradle", "adb"]
+}

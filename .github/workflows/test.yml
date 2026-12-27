@@ -1,0 +1,30 @@
+name: test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv and find adb
+        run: |
+          pipx install uv
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Tunnel test with a fake Colab
+        run: uv run tests/test_tunnel.py
+      - name: The real Colab CLI installs and asks for a login
+        run: |
+          out=$(uv run scripts/colab_android.py status 2>&1) && exit 1
+          echo "$out"
+          grep -q "Not signed in to Colab" <<< "$out"
+      - name: VM script syntax
+        run: bash -n scripts/vm.sh

@@ -1,0 +1,12 @@
+{
+  "name": "colab-android-emulator",
+  "description": "Android emulators on Google Colab",
+  "owner": { "name": "calvin-iyer" },
+  "plugins": [
+    {
+      "name": "colab-android-emulator",
+      "source": "./",
+      "description": "Run Android emulators on Google Colab and test against them with adb and Gradle."
+    }
+  ]
+}
