@@ -1,11 +1,7 @@
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["asyncssh==2.21.0"]
-# ///
 """End-to-end test of colab_android.py without a Colab account.
 
 Real: the script, the OS's ssh client, the tunnel process and adb. Fake: the Colab CLI, the VM's SSH server and its adb.
-Run: uv run tests/test_tunnel.py
+Run: uv run --locked --group test tests/test_tunnel.py
 """
 
 import asyncio
@@ -45,6 +41,7 @@ def main():
         threading.Thread(target=up, daemon=True).start()
         while data := s.recv(65536): os.write(1, data)
         os._exit(0)
+main()
 '''
 
 connections, adb_requests = [], []
@@ -101,24 +98,17 @@ async def main():
     # A space in every path, because macOS and Windows home folders can have one.
     root = Path(tempfile.mkdtemp(prefix="colab android "))
     state, port = root / "state", free_port()
-    package = root / "fake"
-    package.mkdir()
-    (package / "fakecolab.py").write_text(FAKE_COLAB)
-    (package / "pyproject.toml").write_text(
-        '[project]\nname = "fakecolab"\nversion = "1"\n[project.scripts]\ncolab = "fakecolab:main"\n'
-        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n'
-        '[tool.setuptools]\npy-modules = ["fakecolab"]\n')
-    python = state / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
-    subprocess.run(["uv", "venv", "-q", "--python", "3.12", str(state / ".venv")], check=True)
-    subprocess.run(["uv", "pip", "install", "-q", "--python", str(python), str(package)], check=True)
+    state.mkdir()
+    fake = root / "fake colab.py"
+    fake.write_text(FAKE_COLAB)
 
     adb_server = await asyncio.start_server(fake_adb, "127.0.0.1", 0)
     Server.adb_port = adb_server.sockets[0].getsockname()[1]
     ssh_server = await asyncssh.create_server(
         Server, "127.0.0.1", 0, server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")])
     env = {**os.environ, "HOME": str(root), "USERPROFILE": str(root), "COLAB_ANDROID_STATE": str(state),
-           "FAKE_DIR": str(root), "FAKE_SSH_PORT": str(ssh_server.sockets[0].getsockname()[1])}
-    env.pop("COLAB_ANDROID_AUTH", None)
+           "COLAB_ANDROID_FAKE_CLI": str(fake), "FAKE_DIR": str(root),
+           "FAKE_SSH_PORT": str(ssh_server.sockets[0].getsockname()[1])}
 
     async def run(action, *args, ok=True, use_port=port, **extra):
         # Output goes to a file: a pipe would also be held open by any background process that leaked it.

@@ -24,10 +24,10 @@ jobs:
           pipx install uv
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Tunnel test with a fake Colab
-        run: uv run tests/test_tunnel.py
+        run: uv run --locked --group test tests/test_tunnel.py
       - name: The real Colab CLI installs and asks for a login
         run: |
-          out=$(uv run scripts/colab_android.py status 2>&1) && exit 1
+          out=$(uv run --locked scripts/colab_android.py status 2>&1) && exit 1
           echo "$out"
           grep -q "Not signed in to Colab" <<< "$out"
       - name: VM script syntax

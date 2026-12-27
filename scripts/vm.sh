@@ -19,6 +19,7 @@ if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
     libxi6 libxtst6 libxkbfile1 libxdamage1 libasound2t64 libgl1; } >/tmp/apt.log 2>&1 || die "apt (see /tmp/apt.log)"
   rm -rf /tmp/clt
   timeout 180 curl -fsSLo /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+    && echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/clt.zip" | sha256sum -c --quiet \
     && python3 -m zipfile -e /tmp/clt.zip /tmp/clt && chmod +x /tmp/clt/cmdline-tools/bin/* \
     && mv /tmp/clt/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest" || die "command-line tools download"
 fi

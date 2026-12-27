@@ -29,11 +29,7 @@ Colab VM from those systems has not been done yet.
 /plugin install colab-android-emulator --marketplace calvin-iyer/colab-android-emulator
 ```
 
-Or as a plain skill:
-
-```bash
-git clone https://github.com/calvin-iyer/colab-android-emulator ~/.claude/skills/colab-android-emulator
-```
+To use it as a plain skill instead, copy this repository into `~/.claude/skills/colab-android-emulator`.
 
 Then ask, for example, "run my instrumented tests on Colab".
 
@@ -42,11 +38,11 @@ Then ask, for example, "run my instrumented tests on Colab".
 From this folder:
 
 ```bash
-uv run scripts/colab_android.py login    # once: open the link it prints, approve, paste the code back
-uv run scripts/colab_android.py start    # 2 emulators, about 8-15 minutes; billing starts
+uv run --locked scripts/colab_android.py login    # once: open the link it prints, approve, paste the code back
+uv run --locked scripts/colab_android.py start    # 2 emulators, about 8-15 minutes; billing starts
 # Paste the environment variables it prints, then run your tests from your project:
 ./gradlew connectedDebugAndroidTest
-uv run scripts/colab_android.py stop     # billing ends
+uv run --locked scripts/colab_android.py stop     # billing ends
 ```
 
 | Command | Does |
@@ -60,16 +56,17 @@ uv run scripts/colab_android.py stop     # billing ends
 **Always set the variables it prints.** If the tunnel is down, `adb` quietly starts a local server on the same port, and
 without `ANDROID_SERIAL` your tests could run on an emulator on your own computer.
 
-On Linux without a keyring the login cannot be saved. Sign in with gcloud as the
-[Colab CLI describes](https://github.com/googlecolab/google-colab-cli), and set `COLAB_ANDROID_AUTH=adc`. This route is
-untested.
+On Linux you need a keyring, or the login cannot be saved.
 
 ## What it leaves on your computer
 
-- The Colab CLI and tunnel files, in `%LOCALAPPDATA%\colab-android-emulator` on Windows or
+- Tunnel files and an SSH key used only for these VMs, in `%LOCALAPPDATA%\colab-android-emulator` on Windows or
   `~/.local/state/colab-android-emulator` elsewhere
-- `~/.ssh/id_ed25519_colab`: an SSH key with no passphrase, used only for these VMs
-- Your Colab login, in the system's credential store
+- Google's Colab CLI, in a `.venv` folder inside this one. Every package is pinned by hash in `uv.lock`
+- Your Colab login, which Google's CLI keeps in the system's credential store
+
+It sends nothing to its author and has no analytics. It talks to Google Colab under your own login, and to PyPI
+once to fetch the pinned packages.
 
 Measurements, open problems and what did not work: [references/limits.md](references/limits.md).
 

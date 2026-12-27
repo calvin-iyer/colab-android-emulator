@@ -16,7 +16,7 @@ ATD x86_64 image on Colab's 8 vCPU high-RAM CPU VM. Colab changes, so re-measure
 | Compute units | 0.26 per hour while the VM runs, 0 after `stop` |
 
 Not tested: a real app or large suite, other system images, apps with only ARM native libraries (the image is x86_64),
-Pay As You Go accounts, `COLAB_ANDROID_AUTH=adc`, and a real Colab VM from macOS or Linux (there, only
+Pay As You Go accounts, and a real Colab VM from macOS or Linux (there, only
 `tests/test_tunnel.py` has run, against a stand-in for Colab).
 
 ## Why each setting is there

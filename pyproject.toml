@@ -1,0 +1,12 @@
+[project]
+name = "colab-android-emulator"
+version = "1.2.0"
+description = "Run Android emulators on Google Colab and test against them with adb and Gradle."
+requires-python = ">=3.12"
+dependencies = ["google-colab-cli==0.8.1"]
+
+[dependency-groups]
+test = ["asyncssh==2.21.0"]
+
+[tool.uv]
+package = false

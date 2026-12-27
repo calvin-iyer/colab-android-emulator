@@ -7,7 +7,7 @@ description: Use when running Android emulators or instrumented tests (connected
 
 Boots 1-2 headless Android 34 emulators on a Colab VM and exposes them to local `adb` and Gradle through an SSH tunnel. Colab VMs have no KVM, so this is software emulation: several times slower than a local emulator, but it works.
 
-Use `scripts/colab_android.py` in this skill's folder for everything: `uv run "${CLAUDE_SKILL_DIR}/scripts/colab_android.py" <action>`. If that variable appears unexpanded here, put this skill's folder in its place. Works natively on Windows; WSL is not needed. On macOS and Linux only the script and tunnel have been tested, not a run on a real Colab VM: tell those users so.
+Use `scripts/colab_android.py` in this skill's folder for everything: `uv run --locked --project "${CLAUDE_SKILL_DIR}" "${CLAUDE_SKILL_DIR}/scripts/colab_android.py" <action>`. If that variable appears unexpanded here, put this skill's folder in its place. Works natively on Windows; WSL is not needed. On macOS and Linux only the script and tunnel have been tested, not a run on a real Colab VM: tell those users so.
 
 **Poor fit:** performance, animation, video, 3D or Play services tests, apps with only ARM native libraries (the image is x86_64), and large or frequent suites. Suggest a cloud VM with KVM for those.
 
@@ -16,9 +16,9 @@ Use `scripts/colab_android.py` in this skill's folder for everything: `uv run "$
 The user does steps 1 and 3; never ask them to paste the code or a password into the chat.
 
 1. **Paid compute units.** Colab forbids SSH without a positive balance, and high-RAM VMs need a paid version: https://colab.research.google.com/signup (the CLI's README names Pro and Pro+; whether Pay As You Go is enough is untested). The VM used about 0.26 units per hour when measured.
-2. **Check the computer.** Run `status`. The first run installs the Colab CLI and creates an SSH key, and names anything missing (`adb`, OpenSSH). `Not signed in to Colab` is the expected result here for a new user. If `uv` is missing: https://docs.astral.sh/uv/getting-started/installation/
+2. **Check the computer.** Run `status`. The first run sets up Google's Colab CLI and makes an SSH key used only for these VMs, and names anything missing (`adb`, OpenSSH). `Not signed in to Colab` is the expected result here for a new user. If `uv` is missing: https://docs.astral.sh/uv/getting-started/installation/
 3. **Sign in.** The user runs this in their own terminal, opens the link it prints, approves, and pastes the code back into that terminal. Give them the real path:
-   `uv run "${CLAUDE_SKILL_DIR}/scripts/colab_android.py" login`
+   `uv run --locked --project "${CLAUDE_SKILL_DIR}" "${CLAUDE_SKILL_DIR}/scripts/colab_android.py" login`
 4. Run `status` again. It should show the balance.
 
 ## Run tests
@@ -52,7 +52,7 @@ Tell the user that `start` spends compute units until `stop`. Run `start` (8-15 
 | "System not responding" covers the app | Android's timeouts are too short for this speed. `vm.sh` sets `ro.hw_timeout_multiplier=20` and restarts the framework; hiding the dialog alone does not fix it |
 | Gradle: `API level=1. Cannot install split APKs` or `ShellCommandUnresponsiveException getting properties` | `JAVA_TOOL_OPTIONS` above was not set. Android Gradle Plugin 8.7+ supports it, 8.1 and older do not, and versions between are unchecked. Without it, use `adb install` and `am instrument` |
 | Tests hit their own timeouts | Lengthen the timeouts in the tests |
-| `Not signed in` right after signing in (Linux) | No keyring to save the login. Unlock or install one. Otherwise (untested) the user runs `gcloud auth application-default login --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory`, and every command needs `COLAB_ANDROID_AUTH=adc` |
+| `Not signed in` right after signing in (Linux) | No keyring to save the login. The user unlocks or installs one, then runs `login` again |
 | `Colab did not allocate a VM` | Run `status`. If it shows no session, nothing is billing; try `start` again later |
 | `Colab VM did not respond` or `Upload failed` | Colab connections drop often. Rerun `start`; it reuses the VM |
 | `Tunnel did not come up` | Run `tunnel` again, then read the log it names |

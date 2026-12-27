@@ -1,6 +1,3 @@
-# /// script
-# requires-python = ">=3.10"
-# ///
 """Run Android emulators on a Google Colab VM and drive them with local adb/Gradle.
 
   login   Sign in to Colab. Interactive: a person must run it in a real terminal.
@@ -9,7 +6,7 @@
   status  Show sessions, balance and connected emulators.
   stop    Close the tunnel and delete the VM.
 
-Usage: uv run colab_android.py start
+Usage, from the folder with pyproject.toml: uv run --locked scripts/colab_android.py start
 """
 
 import argparse
@@ -27,7 +24,7 @@ from pathlib import Path
 
 WINDOWS = os.name == "nt"
 HERE = Path(__file__).resolve().parent
-COLAB_CLI = "google-colab-cli==0.8.1"  # pinned to the version tested here
+ROOT = HERE.parent
 SIGNUP = "https://colab.research.google.com/signup"
 FIRST_EMULATOR_PORT = 5600  # must match vm.sh
 GIVE_UP_AFTER = 900  # seconds without a working tunnel, for example because Colab reclaimed the VM
@@ -39,10 +36,12 @@ elif WINDOWS:
     STATE = Path(os.environ["LOCALAPPDATA"]) / "colab-android-emulator"
 else:
     STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "colab-android-emulator"
-BIN = STATE / ".venv" / ("Scripts" if WINDOWS else "bin")
-COLAB = BIN / ("colab.exe" if WINDOWS else "colab")
-PYTHON = BIN / ("python.exe" if WINDOWS else "python")
-KEY = Path.home() / ".ssh" / "id_ed25519_colab"
+# The Colab CLI, installed by 'uv run --locked' next to this Python. Tests replace it with a script.
+COLAB = [str(Path(sys.executable).parent / ("colab.exe" if WINDOWS else "colab"))]
+if os.environ.get("COLAB_ANDROID_FAKE_CLI"):
+    COLAB = [sys.executable, os.environ["COLAB_ANDROID_FAKE_CLI"]]
+KEY = STATE / "ssh_key"  # made for these VMs only; never one of the user's own keys
+THIS = f'uv run --locked --project "{ROOT}" "{HERE / "colab_android.py"}"'
 
 
 class Fail(Exception):
@@ -65,12 +64,6 @@ def child_env():
     return {**os.environ, "PYTHONUTF8": "1"}
 
 
-def colab_command(*args):
-    # COLAB_ANDROID_AUTH=adc uses gcloud's credentials, for Linux machines without a keyring.
-    auth = os.environ.get("COLAB_ANDROID_AUTH")
-    return [str(COLAB), *(["--auth", auth] if auth else []), *args]
-
-
 def kill_tree(proc):
     """Kill a process started with start_new_session=True, and everything it started."""
     if WINDOWS:
@@ -91,17 +84,9 @@ def install():
     if "version 1.0.41" not in version:
         raise Fail("adb is too old: update Android SDK platform-tools (needs protocol 1.0.41)")
     openssh("ssh")
-    if not COLAB.exists():
-        if not shutil.which("uv"):
-            raise Fail("uv is not installed: https://docs.astral.sh/uv/getting-started/installation/")
-        for command in (
-            ["uv", "venv", "-q", "--clear", "--python", "3.12", str(STATE / ".venv")],
-            ["uv", "pip", "install", "-q", "--python", str(PYTHON), COLAB_CLI],
-        ):
-            if subprocess.run(command).returncode:
-                raise Fail("Could not install google-colab-cli")
+    if not Path(COLAB[-1]).exists():
+        raise Fail(f"The Colab CLI is missing. Run this script as:  {THIS}")
     if not KEY.exists():
-        KEY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         subprocess.run([openssh("ssh-keygen"), "-q", "-t", "ed25519", "-N", "", "-C", "colab-android", "-f", str(KEY)])
         if not KEY.exists():
             raise Fail(f"Could not create SSH key {KEY}")
@@ -110,7 +95,7 @@ def install():
 def colab(*args, stdin="", seconds=90):
     """Run the Colab CLI with a hard deadline, because its connections sometimes hang forever. Returns (ok, text)."""
     proc = subprocess.Popen(
-        colab_command(*args), cwd=HERE, env=child_env(), start_new_session=True,
+        [*COLAB, *args], cwd=HERE, env=child_env(), start_new_session=True,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
     try:
@@ -126,9 +111,8 @@ def colab(*args, stdin="", seconds=90):
     text = out.decode("utf-8", "replace").strip()
     if "Enter the authorization code" in text:
         hint = "" if WINDOWS else (
-            "\nIf you did sign in, the login could not be saved: unlock or install a keyring, or use gcloud's login with"
-            " COLAB_ANDROID_AUTH=adc.")
-        raise Fail(f'Not signed in to Colab. In a normal terminal, run:  uv run "{__file__}" login{hint}')
+            "\nIf you did sign in, the login could not be saved: unlock or install a keyring.")
+        raise Fail(f"Not signed in to Colab. In a normal terminal, run:  {THIS} login{hint}")
     return not note and proc.returncode == 0, text + note
 
 
@@ -202,7 +186,7 @@ def tunnel_loop(session, port, tunnel_id):
     def wanted():
         return read_tunnel(tunnel_file(session)).get("id") == tunnel_id
 
-    proxy = colab_command("ssh", "--proxy-mode", "-s", session, "-i", str(KEY))
+    proxy = [*COLAB, "ssh", "--proxy-mode", "-s", session, "-i", str(KEY)]
     options = {
         "ProxyCommand": " ".join(f'"{a}"' for a in proxy).replace("%", "%%"),
         "IdentitiesOnly": "yes", "BatchMode": "yes", "StrictHostKeyChecking": "no",
@@ -254,7 +238,7 @@ def start_tunnel(session, port):
     tunnel_file(session).write_text(json.dumps({"id": tunnel_id, "port": port}))
     # Windows: CREATE_NO_WINDOW and CREATE_NEW_PROCESS_GROUP.
     detach = {"creationflags": 0x08000000 | 0x00000200} if WINDOWS else {"start_new_session": True}
-    subprocess.Popen([str(PYTHON), str(Path(__file__).resolve()), "_tunnel", "--session", session, "--port", str(port),
+    subprocess.Popen([sys.executable, str(HERE / "colab_android.py"), "_tunnel", "--session", session, "--port", str(port),
                       "--id", tunnel_id], cwd=STATE, env=child_env(), stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **detach)
     deadline = time.time() + 90
@@ -268,7 +252,7 @@ def start_tunnel(session, port):
             line = ("; ".join(f"$env:{k} = '{v}'" for k, v in values.items()) if WINDOWS
                     else "export " + " ".join(f"{k}='{v}'" for k, v in values.items()))
             print(f"Use them in this shell:  {line}")
-            print(f'End billing when done:   uv run "{__file__}" stop --session {session}')
+            print(f"End billing when done:   {THIS} stop --session {session}")
             return
         time.sleep(2)
     raise Fail("Tunnel did not come up in 90s. The VM is still billing; retry 'tunnel' or run 'stop'. "
@@ -331,7 +315,7 @@ def main():
     install()
     if args.action == "login":
         # Runs in the foreground so the person can paste the code. Prints the balance if already signed in.
-        if subprocess.run(colab_command("usage"), env=child_env()).returncode:
+        if subprocess.run([*COLAB, "usage"], env=child_env()).returncode:
             raise Fail("Sign-in did not complete")
         colab("usage")  # fails with advice if the login was not saved
     elif args.action == "start":
