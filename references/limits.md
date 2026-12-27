@@ -7,9 +7,9 @@ ATD x86_64 image on Colab's 8 vCPU high-RAM CPU VM. Colab changes, so re-measure
 
 | Check | Result |
 |---|---|
-| Fresh VM to 2 emulators ready | 466 s on one VM, 829 s on another |
+| Fresh VM to 2 emulators ready | 466 s, 556 s and 829 s on three VMs |
 | `am instrument` tap test, 3 rounds on each of 2 emulators | 6 of 6 passed, 25-44 s each. A local emulator took 9 s |
-| Gradle `connectedDebugAndroidTest`, 2 Espresso tests on each of 2 emulators | All passed, 286 s in total including build and installs |
+| Gradle `connectedDebugAndroidTest`, 2 Espresso tests on each of 2 emulators | All passed in 2 of 2 runs, 180 s and 286 s including build and installs |
 | Both of the above with a wrong expected value | Failed, as they should |
 | Killing the tunnel's `ssh` | Reconnected in 6 s |
 | `tunnel` while a stray local `adb` server held the port | Replaced it and reached the Colab emulators |
