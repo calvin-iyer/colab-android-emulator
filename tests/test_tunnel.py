@@ -18,13 +18,15 @@ import asyncssh
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "colab_android.py"
 WINDOWS = os.name == "nt"
+sys.path.insert(0, str(SCRIPT.parent))
+from colab_android import child_env  # noqa: E402
 
 FAKE_COLAB = r'''
 import os, pathlib, socket, sys, threading
 def main():
     args, here = sys.argv[1:], pathlib.Path(__file__).parent
     vm = here / "vm"
-    if "SECRET_API_KEY" in os.environ:
+    if "NOT_PASSED_ON" in os.environ:
         (here / "leaked").touch()
     if (here / "signed_out").exists():
         sys.exit("Enter the authorization code: \nAborted.")
@@ -109,8 +111,8 @@ async def main():
     Server.adb_port = adb_server.sockets[0].getsockname()[1]
     ssh_server = await asyncssh.create_server(
         Server, "127.0.0.1", 0, server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")])
-    env = {**os.environ, "HOME": str(root), "USERPROFILE": str(root), "COLAB_ANDROID_STATE": str(state),
-           "COLAB_ANDROID_FAKE_CLI": str(fake), "SECRET_API_KEY": "x"}
+    env = {**child_env(), "HOME": str(root), "USERPROFILE": str(root), "COLAB_ANDROID_STATE": str(state),
+           "COLAB_ANDROID_FAKE_CLI": str(fake), "NOT_PASSED_ON": "x"}
     (root / "ssh_port").write_text(str(ssh_server.sockets[0].getsockname()[1]))
     (root / "balance").write_text("10.5")
 
