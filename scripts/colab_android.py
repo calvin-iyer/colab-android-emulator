@@ -145,7 +145,7 @@ def on_vm(session, code):
 def session_exists(session):
     ok, text = colab("sessions")
     if not ok:
-        raise Fail(f"Could not list Colab sessions:\n{text}")
+        raise Fail(f"Could not list Colab sessions, so a VM may still be billing. Try again.\n{text}")
     return f"[{session}]" in text
 
 
