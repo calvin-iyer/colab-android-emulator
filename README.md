@@ -1,5 +1,8 @@
 # Android emulators on Google Colab
 
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/calvin-iyer)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/calvin.iyer)
+
 An [agent skill](https://agentskills.io) and Python script that boot Android 34 emulators on a Google Colab VM and
 connect them to `adb` and Gradle on your Windows, macOS or Linux computer.
 
