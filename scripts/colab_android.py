@@ -60,8 +60,22 @@ def openssh(name):
     return found
 
 
+# What the Colab CLI and ssh need to run, find the saved login and get through a proxy. Nothing else is passed on, so
+# API keys and tokens in the user's environment never reach them.
+PASSED_ON = """
+    PATH HOME USER LOGNAME LANG LC_ALL TMPDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS DISPLAY
+    SYSTEMROOT SYSTEMDRIVE WINDIR COMSPEC PATHEXT PROGRAMDATA USERPROFILE USERNAME USERDOMAIN APPDATA LOCALAPPDATA TEMP TMP
+    HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy SSL_CERT_FILE COLAB_ANDROID_STATE COLAB_ANDROID_FAKE_CLI
+""".split()
+
+
 def child_env():
-    return {**os.environ, "PYTHONUTF8": "1"}
+    env = {"PYTHONUTF8": "1"}
+    for name in PASSED_ON:
+        value = os.environ.get(name)
+        if value is not None:
+            env[name] = value
+    return env
 
 
 def kill_tree(proc):

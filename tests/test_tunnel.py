@@ -22,10 +22,13 @@ WINDOWS = os.name == "nt"
 FAKE_COLAB = r'''
 import os, pathlib, socket, sys, threading
 def main():
-    args, vm = sys.argv[1:], pathlib.Path(os.environ["FAKE_DIR"]) / "vm"
-    if os.environ.get("FAKE_SIGNED_OUT"):
+    args, here = sys.argv[1:], pathlib.Path(__file__).parent
+    vm = here / "vm"
+    if "SECRET_API_KEY" in os.environ:
+        (here / "leaked").touch()
+    if (here / "signed_out").exists():
         sys.exit("Enter the authorization code: \nAborted.")
-    if args[0] == "usage": print(f"Current balance: {os.environ.get('FAKE_BALANCE', '10.5')} compute units")
+    if args[0] == "usage": print(f"Current balance: {(here / 'balance').read_text()} compute units")
     elif args[0] == "sessions": print("[android] fake" if vm.exists() else "[colab] No active sessions found on server.")
     elif args[0] == "new": vm.touch()
     elif args[0] == "stop": vm.unlink()
@@ -34,7 +37,7 @@ def main():
         if "vm.log" in sys.stdin.read(): print("[1s] booting\n[2s] READY 2")
     elif args[0] == "ssh":
         assert args[1:4] == ["--proxy-mode", "-s", "android"] and pathlib.Path(args[5]).exists(), args
-        s = socket.create_connection(("127.0.0.1", int(os.environ["FAKE_SSH_PORT"])))
+        s = socket.create_connection(("127.0.0.1", int((here / "ssh_port").read_text())))
         def up():
             while data := os.read(0, 65536): s.sendall(data)
             os._exit(0)
@@ -107,16 +110,17 @@ async def main():
     ssh_server = await asyncssh.create_server(
         Server, "127.0.0.1", 0, server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")])
     env = {**os.environ, "HOME": str(root), "USERPROFILE": str(root), "COLAB_ANDROID_STATE": str(state),
-           "COLAB_ANDROID_FAKE_CLI": str(fake), "FAKE_DIR": str(root),
-           "FAKE_SSH_PORT": str(ssh_server.sockets[0].getsockname()[1])}
+           "COLAB_ANDROID_FAKE_CLI": str(fake), "SECRET_API_KEY": "x"}
+    (root / "ssh_port").write_text(str(ssh_server.sockets[0].getsockname()[1]))
+    (root / "balance").write_text("10.5")
 
-    async def run(action, *args, ok=True, use_port=port, **extra):
+    async def run(action, *args, ok=True, use_port=port):
         # Output goes to a file: a pipe would also be held open by any background process that leaked it.
         out_file = root / "out.txt"
         with open(out_file, "w") as out:
             code = await asyncio.to_thread(
                 lambda: subprocess.run([sys.executable, str(SCRIPT), action, "--port", str(use_port), *args],
-                                       env={**env, **extra}, stdout=out, stderr=subprocess.STDOUT, timeout=150).returncode)
+                                       env=env, stdout=out, stderr=subprocess.STDOUT, timeout=150).returncode)
         text = out_file.read_text(errors="replace")
         assert (code == 0) == ok, f"{action} {args} returned {code}:\n{text}"
         return text
@@ -124,8 +128,12 @@ async def main():
     try:
         assert "Tunnel down" in await run("status")
         assert not is_open(port), "status started a local adb server"
-        assert "Not signed in" in await run("status", ok=False, FAKE_SIGNED_OUT="1")
-        assert "No compute units" in await run("start", ok=False, FAKE_BALANCE="0.00")
+        (root / "signed_out").touch()
+        assert "Not signed in" in await run("status", ok=False)
+        (root / "signed_out").unlink()
+        (root / "balance").write_text("0.00")
+        assert "No compute units" in await run("start", ok=False)
+        (root / "balance").write_text("10.5")
         assert not (root / "vm").exists(), "created a VM with no balance"
         await run("start", "--emulators", "4", ok=False)
         await run("start", "--image", "x'; rm", ok=False)
@@ -166,6 +174,8 @@ async def main():
         assert len(connections) == count, "the tunnel came back after stop"
         assert "host:kill" not in adb_requests, "killed the VM's adb server"
         print("ok   stop closes everything")
+        assert not (root / "leaked").exists(), "passed the user's API keys to the Colab CLI"
+        print("ok   keeps the user's API keys to itself")
     except BaseException:
         for log in state.glob("*.log"):
             print(f"--- {log.name}\n{log.read_text(errors='replace')}")
