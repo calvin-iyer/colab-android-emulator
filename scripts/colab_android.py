@@ -61,9 +61,9 @@ def openssh(name):
 
 
 def child_env():
-    """What the Colab CLI and ssh need to run, find the saved login and get through a proxy.
+    """What the Colab CLI and ssh need to run and find the saved login.
 
-    Nothing else is passed on, so API keys and tokens in the user's environment never reach them.
+    Nothing else is passed on, so API keys, tokens and proxy passwords in the user's environment never reach them.
     """
     env = {
         "PYTHONUTF8": "1",
@@ -92,12 +92,6 @@ def child_env():
         "LOCALAPPDATA": os.environ.get("LOCALAPPDATA"),
         "TEMP": os.environ.get("TEMP"),
         "TMP": os.environ.get("TMP"),
-        "HTTP_PROXY": os.environ.get("HTTP_PROXY"),
-        "HTTPS_PROXY": os.environ.get("HTTPS_PROXY"),
-        "NO_PROXY": os.environ.get("NO_PROXY"),
-        "http_proxy": os.environ.get("http_proxy"),
-        "https_proxy": os.environ.get("https_proxy"),
-        "no_proxy": os.environ.get("no_proxy"),
         "SSL_CERT_FILE": os.environ.get("SSL_CERT_FILE"),
         "COLAB_ANDROID_STATE": os.environ.get("COLAB_ANDROID_STATE"),
         "COLAB_ANDROID_FAKE_CLI": os.environ.get("COLAB_ANDROID_FAKE_CLI"),
