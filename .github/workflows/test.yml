@@ -15,6 +15,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Checked-out files are identical on every OS (the plugin directory requires it)
+        run: |
+          git ls-files --eol
+          ! git ls-files --eol | grep -E 'w/(crlf|mixed)'
       - name: Install uv and find adb
         run: |
           pipx install uv
