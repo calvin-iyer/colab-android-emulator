@@ -279,6 +279,8 @@ def forwarded_ports(adb_port):
 class Relay(socketserver.ThreadingTCPServer):
     """Listens on this computer and passes each connection to the same port on the VM."""
     daemon_threads = True
+    # Elsewhere a port stays taken for a minute after use without this. On Windows it would share a port that is in use.
+    allow_reuse_address = not WINDOWS
 
     def __init__(self, port, socks_port):
         self.port, self.socks_port = port, socks_port

@@ -93,6 +93,8 @@ async def echo(reader, writer):
     while data := await reader.read(65536):
         writer.write(data)
         await writer.drain()
+        if data == b"bye":
+            break
     writer.close()
 
 
@@ -165,7 +167,9 @@ async def main():
 
         text = await run("start")
         assert "Connected: emulator-5600, emulator-5602" in text and "ddmlib.getprop.timeout" in text, text
-        assert ("$env:ANDROID_SERIAL" if WINDOWS else "export ANDROID_ADB_SERVER_PORT=") in text, text
+        for name, value in {"ADDRESS": "127.0.0.1", "PORT": port}.items():
+            assert (f"$env:ANDROID_ADB_SERVER_{name} = '{value}'" if WINDOWS else f" ANDROID_ADB_SERVER_{name}='{value}'") in text, text
+        assert WINDOWS or "  export ANDROID_" in text, text
         up = f"Tunnel up on port {port}: emulator-5600, emulator-5602"
         assert up in await run("status")
         assert up in await run("status", use_port=None, cwd=project / "src"), "lost the session or its port in a subfolder"
@@ -196,8 +200,17 @@ async def main():
             writer.write(data)
             assert await asyncio.wait_for(reader.readexactly(len(data)), 30) == data
             writer.close()
+        reader, writer = await asyncio.open_connection("127.0.0.1", forwarded)
+        writer.write(b"bye")  # the far side hangs up first, which keeps the port in TIME_WAIT on Linux and macOS
+        assert await asyncio.wait_for(reader.read(), 30) == b"bye"
+        writer.close()
+        again = dict(forwards)
         forwards.clear()
         await wait_for("the forwarded port to close", lambda: not is_open(forwarded))
+        forwards.update(again)
+        await wait_for("the forwarded port to open again", lambda: is_open(forwarded))
+        forwards.clear()
+        await wait_for("the forwarded port to close again", lambda: not is_open(forwarded))
         print("ok   opens forwarded ports on this computer")
 
         before = len(connections)
