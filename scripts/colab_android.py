@@ -341,14 +341,39 @@ def relay_forwards(adb_port, socks_port, log):
                 busy.add(port)
 
 
+def proxy(session):
+    """'colab ssh --proxy-mode', except that it never creates a VM. By itself it creates, and bills, a new one when the
+    session is gone: deleted by --max-hours, stopped elsewhere or taken back by Colab."""
+    from colab_cli import cli
+    from colab_cli.commands import ssh
+
+    def refuse(*_, **__):
+        sys.exit(f"There is no session '{session}', and the tunnel does not create one")
+
+    if not hasattr(ssh, "_auto_create_session"):
+        sys.exit("This version of google-colab-cli may create VMs by itself, so the tunnel does not use it")
+    ssh._auto_create_session = refuse
+    sys.argv = ["colab", "ssh", "--proxy-mode", "-s", session, "-i", str(KEY)]
+    cli.main()
+
+
+def is_gone(session):
+    try:
+        return session not in running_sessions()
+    except Fail:
+        return False  # unknown, so keep trying
+
+
 def tunnel_loop(session, port, tunnel_id):
     """Keep the tunnel open until its file is removed or replaced. Runs as a detached background process."""
     def wanted():
         return read_json(tunnel_file(session)).get("id") == tunnel_id
 
-    proxy = [*COLAB, "ssh", "--proxy-mode", "-s", session, "-i", str(KEY)]
+    connect = [sys.executable, str(HERE / "colab_android.py"), "_proxy", "--session", session]
+    if os.environ.get("COLAB_ANDROID_FAKE_CLI"):
+        connect = [*COLAB, "ssh", "--proxy-mode", "-s", session, "-i", str(KEY)]
     options = {
-        "ProxyCommand": " ".join(f'"{a}"' for a in proxy).replace("%", "%%"),
+        "ProxyCommand": " ".join(f'"{a}"' for a in connect).replace("%", "%%"),
         "IdentitiesOnly": "yes", "BatchMode": "yes", "StrictHostKeyChecking": "no",
         "UserKnownHostsFile": "NUL" if WINDOWS else "/dev/null", "ExitOnForwardFailure": "yes",
         "ServerAliveInterval": "20", "ServerAliveCountMax": "3", "ConnectTimeout": "30",
@@ -369,6 +394,11 @@ def tunnel_loop(session, port, tunnel_id):
             ssh.wait()
             if not wanted():
                 return  # at once: the relay of a replaced tunnel would take ports from the new one
+            if is_gone(session):
+                print(f"Session '{session}' no longer exists, closing the tunnel", file=log)
+                if wanted():
+                    remove_tunnel(session)
+                return
             if time.time() - began > 60:
                 last_good = time.time()
             if time.time() - last_good > GIVE_UP_AFTER:
@@ -530,7 +560,7 @@ def hours(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["login", "start", "tunnel", "status", "stop", "_tunnel"],
+    parser.add_argument("action", choices=["login", "start", "tunnel", "status", "stop", "_tunnel", "_proxy"],
                         metavar="{login,start,tunnel,status,stop}")
     parser.add_argument("--emulators", type=int, choices=[1, 2], default=2, help="4 is unreliable, see limits.md")
     parser.add_argument("--session", type=matching(r"[A-Za-z0-9_-]+"), help="default: one per project folder")
@@ -546,6 +576,8 @@ def main():
     args = parser.parse_args()
     if args.action == "_tunnel":
         return tunnel_loop(args.session, args.port, args.id)
+    if args.action == "_proxy":
+        return proxy(args.session)
     session = args.session or default_session()
     sys.stdout.reconfigure(errors="replace")
     install()
@@ -557,6 +589,8 @@ def main():
     elif args.action == "start":
         start(session, args.port, args.emulators, args.image, args.screen, args.density, args.max_hours)
     elif args.action == "tunnel":
+        if session not in running_sessions():
+            raise Fail(f"There is no session '{session}', so there is nothing to connect to. Run 'start' to create a VM.")
         start_tunnel(session, args.port)
     elif args.action == "status" and args.json:
         print(json.dumps(status(session, args.port)))

@@ -71,6 +71,7 @@ Install and drive the app with plain `adb`: `install`, `shell am start`, `shell 
 | Gradle: `API level=1. Cannot install split APKs` or `ShellCommandUnresponsiveException getting properties` | `JAVA_TOOL_OPTIONS` above was not set. Android Gradle Plugin 8.7+ supports it, 8.1 and older do not, and versions between are unchecked. Without it, use `adb install` and `am instrument` |
 | Tests hit their own timeouts | Lengthen the timeouts in the tests |
 | `Not signed in` right after signing in (Linux) | No keyring to save the login. The user unlocks or installs one, then runs `login` again |
+| `There is no session ... nothing to connect to` | The VM is gone: `--max-hours`, `stop`, or Colab took it back. Run `start` for a new one |
 | `Colab did not allocate a VM` | Run `status`. If it shows no session, nothing is billing; try `start` again later |
 | `Colab VM did not respond` or `Upload failed` | Colab connections drop often. Rerun `start`; it reuses the VM |
 | `Tunnel did not come up` | Run `tunnel` again, then read the log it names |
