@@ -57,7 +57,7 @@ From this folder:
 
 ```bash
 uv run --locked scripts/colab_android.py login    # once: open the link it prints, approve, paste the code back
-uv run --locked scripts/colab_android.py start    # 2 emulators, about 8-15 minutes; billing starts
+uv run --locked scripts/colab_android.py start --max-hours 3    # 2 emulators, about 8-17 minutes; billing starts
 # Paste the environment variables it prints, then run your tests from your project:
 ./gradlew connectedDebugAndroidTest
 uv run --locked scripts/colab_android.py stop     # billing ends
@@ -71,7 +71,16 @@ uv run --locked scripts/colab_android.py stop     # billing ends
 | `status` | Shows sessions, balance and connected emulators |
 | `stop` | Closes the tunnel and deletes the VM |
 
-**Always set the variables it prints.** If the tunnel is down, `adb` quietly starts a local server on the same port, and
+Each project folder gets its own Colab session and local port, so run every command for a VM from the same folder, or name
+the session yourself with `--session`. From another folder, use the full path of this one:
+`uv run --locked --project <this folder> <this folder>/scripts/colab_android.py start`.
+
+The default image has no home screen, notification shade or Settings app. For those, use
+`--image "system-images;android-34;default;x86_64"`. The screen is 320x480 unless you pass, for example,
+`--screen 1080x2400 --density 420`. `flutter run`, Flutter integration tests and
+`adb forward` work through the tunnel; `adb reverse` and `adb emu` do not. [SKILL.md](SKILL.md) has the details.
+
+**Always set the variables it prints.** Without the address, `adb` quietly starts a local server when the tunnel is down, and
 without `ANDROID_SERIAL` your tests could run on an emulator on your own computer.
 
 On Linux you need a keyring, or the login cannot be saved.

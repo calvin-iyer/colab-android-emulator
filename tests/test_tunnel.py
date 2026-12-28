@@ -5,6 +5,7 @@ Run: uv run --locked --group test tests/test_tunnel.py
 """
 
 import asyncio
+import json
 import os
 import shutil
 import socket
@@ -19,26 +20,32 @@ import asyncssh
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "colab_android.py"
 WINDOWS = os.name == "nt"
 sys.path.insert(0, str(SCRIPT.parent))
+import colab_android  # noqa: E402
 from colab_android import child_env  # noqa: E402
 
 FAKE_COLAB = r'''
 import os, pathlib, socket, sys, threading
 def main():
     args, here = sys.argv[1:], pathlib.Path(__file__).parent
-    vm = here / "vm"
+    vm = here / f"vm-{args[args.index('-s') + 1]}" if "-s" in args else None
     if "NOT_PASSED_ON" in os.environ:
         (here / "leaked").touch()
     if (here / "signed_out").exists():
         sys.exit("Enter the authorization code: \nAborted.")
     if args[0] == "usage": print(f"Current balance: {(here / 'balance').read_text()} compute units")
-    elif args[0] == "sessions": print("[android] fake" if vm.exists() else "[colab] No active sessions found on server.")
+    elif args[0] == "sessions":
+        if (here / "no_list").exists(): sys.exit("server error")
+        names = [f"[{p.name[3:]}] fake" for p in here.glob("vm-*")]
+        print("\n".join(names) or "[colab] No active sessions found on server.")
     elif args[0] == "new": vm.touch()
     elif args[0] == "stop": vm.unlink()
     elif args[0] == "upload": assert pathlib.Path(args[3]).exists()
     elif args[0] == "exec":
-        if "vm.log" in sys.stdin.read(): print("[1s] booting\n[2s] READY 2")
+        code = sys.stdin.read()
+        if "unassign" in code: (here / "limit").write_text(code)
+        if "vm.log" in code: print("[1s] booting\n[2s] READY 2")
     elif args[0] == "ssh":
-        assert args[1:4] == ["--proxy-mode", "-s", "android"] and pathlib.Path(args[5]).exists(), args
+        assert args[1:3] == ["--proxy-mode", "-s"] and vm.exists() and pathlib.Path(args[5]).exists(), args
         s = socket.create_connection(("127.0.0.1", int((here / "ssh_port").read_text())))
         def up():
             while data := os.read(0, 65536): s.sendall(data)
@@ -49,14 +56,15 @@ def main():
 main()
 '''
 
-connections, adb_requests = [], []
+connections, adb_requests, forwards = [], [], {}  # forwards: port that adb has open on the VM -> where the test serves it
 
 
 async def fake_adb(reader, writer):
     try:  # like a real adb server, answers one request and closes
         request = (await reader.readexactly(int(await reader.readexactly(4), 16))).decode()
         adb_requests.append(request)
-        body = {"host:version": "0029", "host:devices": "emulator-5600\tdevice\nemulator-5602\tdevice\n"}.get(request, "")
+        body = {"host:version": "0029", "host:devices": "emulator-5600\tdevice\nemulator-5602\tdevice\n",
+                "host:list-forward": "".join(f"emulator-5600 tcp:{p} tcp:9\n" for p in forwards)}.get(request, "")
         writer.write(f"OKAY{len(body):04x}{body}".encode())
         await writer.drain()
     except (asyncio.IncompleteReadError, ConnectionError):
@@ -76,8 +84,16 @@ class Server(asyncssh.SSHServer):
         return False
 
     def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
-        assert (dest_host, dest_port) == ("127.0.0.1", 5037)
-        return self.conn.forward_connection("127.0.0.1", self.adb_port)
+        if dest_host != "127.0.0.1" or dest_port not in (5037, *forwards):
+            return False  # refuse, as a real server does when nothing listens there
+        return self.conn.forward_connection("127.0.0.1", forwards.get(dest_port, self.adb_port))
+
+
+async def echo(reader, writer):
+    while data := await reader.read(65536):
+        writer.write(data)
+        await writer.drain()
+    writer.close()
 
 
 def free_port():
@@ -106,6 +122,11 @@ async def main():
     state.mkdir()
     fake = root / "fake colab.py"
     fake.write_text(FAKE_COLAB)
+    project, other = root / "my app", root / "other" / "my app"
+    for folder in (project / "src", other):
+        folder.mkdir(parents=True)
+    for folder in (project, other):
+        (folder / ".git").mkdir()
 
     adb_server = await asyncio.start_server(fake_adb, "127.0.0.1", 0)
     Server.adb_port = adb_server.sockets[0].getsockname()[1]
@@ -116,13 +137,13 @@ async def main():
     (root / "ssh_port").write_text(str(ssh_server.sockets[0].getsockname()[1]))
     (root / "balance").write_text("10.5")
 
-    async def run(action, *args, ok=True, use_port=port):
+    async def run(action, *args, ok=True, use_port=port, cwd=project):
         # Output goes to a file: a pipe would also be held open by any background process that leaked it.
         out_file = root / "out.txt"
         with open(out_file, "w") as out:
             code = await asyncio.to_thread(
-                lambda: subprocess.run([sys.executable, str(SCRIPT), action, "--port", str(use_port), *args],
-                                       env=env, stdout=out, stderr=subprocess.STDOUT, timeout=150).returncode)
+                lambda: subprocess.run([sys.executable, str(SCRIPT), action, *(["--port", str(use_port)] if use_port else []),
+                                        *args], cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT, timeout=150).returncode)
         text = out_file.read_text(errors="replace")
         assert (code == 0) == ok, f"{action} {args} returned {code}:\n{text}"
         return text
@@ -136,16 +157,48 @@ async def main():
         (root / "balance").write_text("0.00")
         assert "No compute units" in await run("start", ok=False)
         (root / "balance").write_text("10.5")
-        assert not (root / "vm").exists(), "created a VM with no balance"
+        assert not list(root.glob("vm-*")), "created a VM with no balance"
         await run("start", "--emulators", "4", ok=False)
         await run("start", "--image", "x'; rm", ok=False)
+        await run("start", "--screen", "1'; rm", ok=False)
         print("ok   refuses bad input, no login and no balance")
 
         text = await run("start")
         assert "Connected: emulator-5600, emulator-5602" in text and "ddmlib.getprop.timeout" in text, text
         assert ("$env:ANDROID_SERIAL" if WINDOWS else "export ANDROID_ADB_SERVER_PORT=") in text, text
-        assert "Tunnel up: emulator-5600, emulator-5602" in await run("status")
+        up = f"Tunnel up on port {port}: emulator-5600, emulator-5602"
+        assert up in await run("status")
+        assert up in await run("status", use_port=None, cwd=project / "src"), "lost the session or its port in a subfolder"
         print("ok   start opens the tunnel")
+
+        state_now = json.loads(await run("status", "--json"))
+        assert state_now["running"] and state_now["tunnel_up"] and state_now["port"] == port, state_now
+        assert state_now["serials"] == ["emulator-5600", "emulator-5602"] and state_now["balance"] == 10.5, state_now
+        assert abs(state_now["started_at"] - time.time()) < 100 and state_now["stops_at"] is None, state_now
+        await run("start", "--max-hours", "25", ok=False)
+        assert not (root / "limit").exists(), "set a limit nobody asked for"
+        await run("start", "--max-hours", "1.5")
+        assert "sleep 5400;" in (root / "limit").read_text()
+        assert 5200 < json.loads(await run("status", "--json"))["stops_at"] - time.time() < 5400
+        assert "deletes itself in 1." in await run("status")
+        print("ok   reports in JSON and limits the hours")
+
+        echo_server = await asyncio.start_server(echo, "127.0.0.1", 0)
+        with socket.socket() as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen()
+            forwarded = free_port()
+            forwards.update({busy.getsockname()[1]: 1, forwarded: echo_server.sockets[0].getsockname()[1]})
+            await wait_for("the forwarded port", lambda: is_open(forwarded))
+        data = os.urandom(300_000)
+        for _ in range(2):
+            reader, writer = await asyncio.open_connection("127.0.0.1", forwarded)
+            writer.write(data)
+            assert await asyncio.wait_for(reader.readexactly(len(data)), 30) == data
+            writer.close()
+        forwards.clear()
+        await wait_for("the forwarded port to close", lambda: not is_open(forwarded))
+        print("ok   opens forwarded ports on this computer")
 
         before = len(connections)
         connections[-1].abort()
@@ -161,7 +214,36 @@ async def main():
             assert "already in use" in await run("tunnel", "--session", "other", ok=False, use_port=busy.getsockname()[1])
         print("ok   refuses a port that is taken")
 
-        (state / "tunnel-android.json").unlink()
+        (vm,), (tunnel,) = root.glob("vm-*"), state.glob("tunnel-*.json")
+        text = await run("stop", ok=False, use_port=None, cwd=other)
+        assert "nothing was stopped" in text and vm.name[3:] in text and vm.exists(), text
+        second_port = free_port()
+        await run("start", use_port=second_port, cwd=other)
+        assert len(list(root.glob("vm-*"))) == 2, "two projects shared a VM"
+        await run("stop", use_port=None, cwd=other)
+        assert vm.exists() and not is_open(second_port) and up in await run("status", use_port=None)
+        print("ok   keeps two projects apart")
+
+        # In this process, so that it can use its own port range.
+        colab_android.STATE, colab_android.PORTS = state, [free_port() for _ in range(6)]
+        reconnecting = state / "tunnel-reconnecting.json"
+        reconnecting.write_text(json.dumps({"id": "x", "port": colab_android.PORTS[0]}))
+        got = await asyncio.gather(*(asyncio.to_thread(colab_android.claim_port, f"s{n}", None, str(n)) for n in range(3)))
+        assert len(set(got)) == 3 and colab_android.PORTS[0] not in got, got
+        for name in ("reconnecting", "s0", "s1", "s2"):
+            (state / f"tunnel-{name}.json").unlink()
+        print("ok   gives every session its own port")
+
+        held = colab_android.tunnel_file("held")
+        held.write_text('{"port": 1}')
+        with open(held):  # Windows refuses to delete a file that is open
+            removing = asyncio.create_task(asyncio.to_thread(colab_android.remove_tunnel, "held"))
+            await asyncio.sleep(1)
+        await removing
+        assert not held.exists()
+        print("ok   waits for a tunnel file that is in use")
+
+        tunnel.unlink()
         await wait_for("the background process to exit", lambda: not is_open(port))
         subprocess.run(["adb", "-P", str(port), "start-server"], check=True, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
@@ -169,8 +251,11 @@ async def main():
         assert "Connected: emulator-5600" in await run("tunnel")
         print("ok   replaces a stray local adb server")
 
-        await run("stop")
-        assert not is_open(port) and not (root / "vm").exists()
+        (root / "no_list").touch()
+        await run("stop", ok=False)
+        assert not is_open(port) and not vm.exists(), "did not try to stop the VM when the session list failed"
+        (root / "no_list").unlink()
+        assert "No VM is running" in await run("stop")
         count = len(connections)
         await asyncio.sleep(5)
         assert len(connections) == count, "the tunnel came back after stop"
