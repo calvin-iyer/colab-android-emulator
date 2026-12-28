@@ -11,6 +11,8 @@ Use `scripts/colab_android.py` in this skill's folder for everything: `uv run --
 
 **Poor fit:** performance, animation, video, 3D or Play services tests, apps with only ARM native libraries (the image is x86_64), and large or frequent suites. Suggest a cloud VM with KVM for those.
 
+**The default image has no home screen, System UI (status bar, notification shade) or Settings app.** It is smaller and meant for tests that stay inside the app. For home screen widgets, notifications or Settings, use `start --image "system-images;android-34;default;x86_64"`, which has all three. Neither image has Play services. `start` prints what the image lacks.
+
 ## Account setup (once)
 
 The user does steps 1 and 3; never ask them to paste the code or a password into the chat.
@@ -23,24 +25,40 @@ The user does steps 1 and 3; never ask them to paste the code or a password into
 
 ## Run tests
 
-Tell the user that `start` spends compute units until `stop`. Run `start` (8-15 minutes on a fresh VM) and any long suite as background commands.
+Tell the user that `start` spends compute units until `stop`. Pass `--max-hours N` with a generous N, so that a forgotten VM deletes itself even if this computer is off; run `start --max-hours N` again to change it. Run `start` (8-17 minutes on a fresh VM) and any long suite as background commands.
 
 1. `start`
-2. Run the tests. Variables do not persist between agent tool calls, so set them in the same command. `start` prints them ready to paste:
+2. Run the tests. Variables do not persist between agent tool calls, so set them in the same command. `start` prints them ready to paste, with the port it chose:
    ```bash
-   export ANDROID_ADB_SERVER_PORT=15037 ANDROID_SERIAL=emulator-5600,emulator-5602 JAVA_TOOL_OPTIONS=-Dddmlib.getprop.timeout.sec=60; ./gradlew connectedDebugAndroidTest
+   export ANDROID_ADB_SERVER_ADDRESS=127.0.0.1 ANDROID_ADB_SERVER_PORT=<port> ANDROID_SERIAL=emulator-5600,emulator-5602 JAVA_TOOL_OPTIONS=-Dddmlib.getprop.timeout.sec=60; ./gradlew connectedDebugAndroidTest
    ```
    ```powershell
-   $env:ANDROID_ADB_SERVER_PORT = 15037; $env:ANDROID_SERIAL = 'emulator-5600,emulator-5602'; $env:JAVA_TOOL_OPTIONS = '-Dddmlib.getprop.timeout.sec=60'; ./gradlew connectedDebugAndroidTest
+   $env:ANDROID_ADB_SERVER_ADDRESS = '127.0.0.1'; $env:ANDROID_ADB_SERVER_PORT = <port>; $env:ANDROID_SERIAL = 'emulator-5600,emulator-5602'; $env:JAVA_TOOL_OPTIONS = '-Dddmlib.getprop.timeout.sec=60'; ./gradlew connectedDebugAndroidTest
    ```
 3. `stop`, which ends billing
 
+- **Other work may be using the same Colab account.** Run every command from the user's project folder: each project (nearest folder with `.git`) gets its own session name and port. Two agents in one project must each pass their own `--session` on every command, or they share a VM. Never stop a session you did not start.
 - **Before each test run**, run `status` and continue only if it says `Tunnel up` and lists every serial you are about to use. Otherwise run `tunnel`; if that fails, rerun `start`.
-- **Serials:** Colab emulators are always 5600 and up. `emulator-5554` means a local emulator: the tunnel dropped and `adb` started a local server on the port. Gradle takes the comma-separated list; plain `adb` takes one, as in `adb -P 15037 -s emulator-5600 shell`.
+- **Serials:** Colab emulators are always 5600 and up. `emulator-5554` means a local emulator: the tunnel dropped and `adb` started a local server on the port. Gradle takes the comma-separated list; plain `adb` takes one, as in `adb -H 127.0.0.1 -P <port> -s emulator-5600 shell`. Keep `-H 127.0.0.1` (or the address variable): with it, `adb` fails when the tunnel is down instead of starting a local server.
 - **Two emulators do not split the suite:** Gradle runs every test on each one. Use `--emulators 1` and a single serial if one result is enough.
 - **If `start` fails**, the VM may still be billing. Retry once as the table below says; if that fails too, run `stop` and report the error.
-- **Finish** with `stop` whether tests passed or failed, unless the user wants the VM kept. Report the balance it prints. If it fails or says STILL RUNNING, run it again until `status` shows no sessions.
-- **Options:** `--emulators`, `--image`, `--session`, `--port`. Repeat a custom `--session` or `--port` on every later command.
+- **Finish** with `stop` whether tests passed or failed, unless the user wants the VM kept. Report the balance it prints. If it fails or says STILL RUNNING, run it again until `status` no longer lists your session.
+- **For other programs:** `status --json` prints one line with `session`, `running`, `other_sessions`, `tunnel_up`, `port`, `serials`, `balance`, `started_at` and `stops_at` (Unix seconds or null). Do not parse the plain text.
+- **Options:** `--emulators`, `--image`, `--screen`, `--density`, `--session`, `--port`. Repeat a custom `--session` on every later command; the port is remembered while the tunnel is open. Running `start` again with another image, screen or density replaces the emulators on the same VM.
+- **Screen:** 320x480 at 160 dpi, smaller than any current phone. For a phone-sized one, pass for example `--screen 1080x2400 --density 420` to `start`. On a running emulator, `adb ... shell "wm size 720x1280; wm density 320"` works without a reboot, but only up to 3 times the starting size (960x1440 by default).
+- **Slow:** allow at least 5 times the waits a phone needs. Time things on the user's computer: the device clock can jump backwards.
+- **Already changed on the device:** Bluetooth is off, all three animation scales are 0 and `hide_error_dialogs` is 1. Tests about Bluetooth, animations or "isn't responding" dialogs must set their own values.
+
+## Without Gradle
+
+Install and drive the app with plain `adb`: `install`, `shell am start`, `shell input`, `exec-out screencap -p`. Filter `logcat` on the user's computer: the device's `grep` has crashed on it.
+
+**Flutter:** with the variables `start` prints, `flutter run -d emulator-5600` (with hot reload) and `flutter test integration_test -d emulator-5600` work. Expect minutes: a tiny app took 3 to attach, and one integration test took 6. A debug build can exceed the app's own time limits, so those may need lengthening for this run.
+
+- **`adb forward` works:** the tunnel opens the same port on the user's computer within a second or so. If that port is taken there, the tunnel's log says so.
+- **`adb reverse` does not:** it reaches the VM, not the user's computer.
+- **`adb emu ...` fails** (`could not connect to TCP port 5600`), because the emulator's console is not tunnelled. Before anything destructive, check that the emulator is yours: read its AVD name, which is the session name: `adb -H 127.0.0.1 -P <port> -s emulator-5600 shell getprop ro.boot.qemu.avd_name`.
+- **Screenshots are not pixel-true.** The software renderer draws stray dots in three-colour Flutter gradients. Do not report those as an app bug, and do not compare with images from another device.
 
 ## Decisions already tested
 
@@ -56,7 +74,9 @@ Tell the user that `start` spends compute units until `stop`. Run `start` (8-15 
 | `Colab did not allocate a VM` | Run `status`. If it shows no session, nothing is billing; try `start` again later |
 | `Colab VM did not respond` or `Upload failed` | Colab connections drop often. Rerun `start`; it reuses the VM |
 | `Tunnel did not come up` | Run `tunnel` again, then read the log it names |
-| `Port ... is already in use` | Pass another `--port`, and use it in `ANDROID_ADB_SERVER_PORT` |
+| `Port ... is already in use` | Leave out `--port` and one is chosen, or pass another. Use the one it prints in `ANDROID_ADB_SERVER_PORT` |
+| `There is no session ..., so nothing was stopped` | You are in another folder than when you ran `start`, or it was already stopped. Compare the names it lists with the one `start` printed |
+| `the software CPU calculates wrongly` | The emulator was refused because its results could not be trusted. Google probably changed the emulator, so the repair in `repair_cpu.py` no longer fits: run `stop` and report it. Do not bypass the check |
 | `VM setup failed` or `exceeded 35 minutes` | Run `stop`, then `start`: VM speed varies |
 
 Evidence, untested cases and failed approaches: [references/limits.md](references/limits.md). Read it before changing `vm.sh`.
