@@ -331,12 +331,14 @@ def relay_forwards(adb_port, socks_port, log):
             relay = relays.pop(port)
             relay.shutdown()
             relay.server_close()
-        for port in ports - relays.keys() - busy:
+        for port in ports - relays.keys():
             try:
                 relays[port] = Relay(port, socks_port)
-            except OSError as error:
+                busy.discard(port)
+            except OSError as error:  # try again next time, but report it once
+                if port not in busy:
+                    print(f"adb forward: port {port} is not free on this computer: {error}", file=log, flush=True)
                 busy.add(port)
-                print(f"adb forward: port {port} is not free on this computer: {error}", file=log, flush=True)
 
 
 def tunnel_loop(session, port, tunnel_id):
@@ -365,12 +367,13 @@ def tunnel_loop(session, port, tunnel_id):
                 time.sleep(0.5)
             kill_tree(ssh)
             ssh.wait()
+            if not wanted():
+                return  # at once: the relay of a replaced tunnel would take ports from the new one
             if time.time() - began > 60:
                 last_good = time.time()
             if time.time() - last_good > GIVE_UP_AFTER:
                 print("No working connection for 15 minutes, giving up", file=log)
-                if wanted():
-                    remove_tunnel(session)
+                remove_tunnel(session)
                 return
             time.sleep(3)
 

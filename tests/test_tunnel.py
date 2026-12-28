@@ -192,8 +192,11 @@ async def main():
             busy.bind(("127.0.0.1", 0))
             busy.listen()
             forwarded = free_port()
-            forwards.update({busy.getsockname()[1]: 1, forwarded: echo_server.sockets[0].getsockname()[1]})
+            taken, target = busy.getsockname()[1], echo_server.sockets[0].getsockname()[1]
+            forwards.update({taken: target, forwarded: target})
             await wait_for("the forwarded port", lambda: is_open(forwarded))
+            await asyncio.sleep(1)  # let the relay find the other port taken
+        await wait_for("the other forwarded port, once it is free", lambda: is_open(taken))
         data = os.urandom(300_000)
         for _ in range(2):
             reader, writer = await asyncio.open_connection("127.0.0.1", forwarded)
