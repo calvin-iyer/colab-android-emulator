@@ -9,6 +9,10 @@ connect them to `adb` and Gradle on your Windows, macOS or Linux computer.
 Colab VMs have no KVM, so Android runs in software emulation: slower than a local emulator, but good enough for occasional
 functional UI tests. It does not suit performance, animation, video or 3D tests, or large suites. The GPU is not used.
 
+**Can your own computer run emulators?** On Windows, use the sister skill
+[local-android-emulators](https://github.com/calvin-iyer/local-android-emulators) first. It is faster and costs nothing, gives
+every coding agent its own emulator, and suggests this Colab skill when your PC has no room for another one.
+
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/), an OpenSSH client, and `adb` on `PATH`
