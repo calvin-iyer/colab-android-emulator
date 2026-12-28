@@ -51,6 +51,9 @@ any plan other than Google AI Pro (so not AI Plus, AI Ultra, Colab Pro, Pro+ or 
   here, and Android restarts it for ever.
 - **`ANDROID_ADB_SERVER_ADDRESS=127.0.0.1`:** adb then refuses to start a server (`cannot start server on remote host`). The name
   `localhost` does not have this effect.
+- **The tunnel's own `_proxy` action:** `colab ssh --proxy-mode -s NAME` creates a VM when NAME is gone. When a VM deleted itself,
+  the reconnecting tunnel got a new one, which billed for 10 minutes until it was noticed. `_proxy` runs the same command without
+  that step, and the tunnel closes when its session no longer exists. Seen working on a real VM.
 - **The relay for `adb forward`:** adb opens the port where its server runs, on the VM. Flutter picks a random one, so a fixed
   tunnel cannot cover it. The tunnel process asks adb for the list twice a second and opens the same ports on the PC.
 - **`repair_cpu.py` and the CPU test in `vm.sh`:** see "Wrong maths in the software CPU" below.

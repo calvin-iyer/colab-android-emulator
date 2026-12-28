@@ -45,7 +45,8 @@ def main():
         if "unassign" in code: (here / "limit").write_text(code)
         if "vm.log" in code: print("[1s] booting\n[2s] READY 2")
     elif args[0] == "ssh":
-        assert args[1:3] == ["--proxy-mode", "-s"] and vm.exists() and pathlib.Path(args[5]).exists(), args
+        assert args[1:3] == ["--proxy-mode", "-s"] and pathlib.Path(args[5]).exists(), args
+        vm.touch()  # like the real one, creates the VM if it is missing
         s = socket.create_connection(("127.0.0.1", int((here / "ssh_port").read_text())))
         def up():
             while data := os.read(0, 65536): s.sendall(data)
@@ -223,11 +224,15 @@ async def main():
         assert "Tunnel up" in await run("status")
         print("ok   reconnects after a drop")
 
+        text = await run("tunnel", "--session", "other", ok=False)
+        assert "nothing to connect to" in text and not (root / "vm-other").exists(), text
+        (root / "vm-other").touch()
         assert "already in use" in await run("tunnel", "--session", "other", ok=False)
         with socket.socket() as busy:
             busy.bind(("127.0.0.1", 0))
             busy.listen()
             assert "already in use" in await run("tunnel", "--session", "other", ok=False, use_port=busy.getsockname()[1])
+        (root / "vm-other").unlink()
         print("ok   refuses a port that is taken")
 
         (vm,), (tunnel,) = root.glob("vm-*"), state.glob("tunnel-*.json")
@@ -239,6 +244,23 @@ async def main():
         await run("stop", use_port=None, cwd=other)
         assert vm.exists() and not is_open(second_port) and up in await run("status", use_port=None)
         print("ok   keeps two projects apart")
+
+        await run("start", use_port=second_port, cwd=other)
+        (deleted,), (its_tunnel,) = set(root.glob("vm-*")) - {vm}, set(state.glob("tunnel-*.json")) - {tunnel}
+        deleted.unlink()  # as --max-hours or Colab does
+        connections[-1].abort()
+        await wait_for("the tunnel of a deleted VM to close", lambda: not its_tunnel.exists())
+        await asyncio.sleep(5)
+        assert not deleted.exists() and not is_open(second_port), "the tunnel created a new VM"
+        assert up in await run("status")
+        # The real CLI, with its own function to create a VM replaced: a login on this computer could make it a real one.
+        code = ("import sys; from colab_cli.commands import session; session.new = lambda **_: sys.exit('CREATED'); "
+                "sys.path.insert(0, sys.argv[1]); import colab_android; colab_android.proxy('gone')")
+        refused = await asyncio.to_thread(lambda: subprocess.run(
+            [sys.executable, "-c", code, str(SCRIPT.parent)], env=env, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=60))
+        assert refused.returncode and "does not create one" in refused.stderr, refused
+        print("ok   never creates a VM to reconnect to")
 
         # In this process, so that it can use its own port range.
         colab_android.STATE, colab_android.PORTS = state, [free_port() for _ in range(6)]
